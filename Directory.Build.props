@@ -1,0 +1,34 @@
+<Project>
+  <!--
+    Shared MSBuild properties for the SE2-ProtoBridge-Demo solution.
+    Notice there are NO .ps1 / .bat / .cmd scripts in this repository so antivirus tools
+    never flag downloaded scripts; all verification is performed natively by MSBuild.
+  -->
+  <PropertyGroup>
+    <DemoRepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))</DemoRepoRoot>
+    <SE2ProtoBridgeCoreSubmoduleDir>$(DemoRepoRoot)external\SE2-ProtoBridge-Core\</SE2ProtoBridgeCoreSubmoduleDir>
+    <SE2ProtoBridgeCorePropsPath>$(SE2ProtoBridgeCoreSubmoduleDir)build\SE2ProtoBridgeCore.props</SE2ProtoBridgeCorePropsPath>
+    <SE2ProtoBridgeCoreTargetsPath>$(SE2ProtoBridgeCoreSubmoduleDir)build\SE2ProtoBridgeCore.targets</SE2ProtoBridgeCoreTargetsPath>
+
+    <!-- True only when the SE2-ProtoBridge-Core GitHub submodule has been initialized on disk. -->
+    <HasSE2ProtoBridgeCore Condition="Exists('$(SE2ProtoBridgeCorePropsPath)') And Exists('$(SE2ProtoBridgeCoreTargetsPath)')">true</HasSE2ProtoBridgeCore>
+    <HasSE2ProtoBridgeCore Condition="'$(HasSE2ProtoBridgeCore)' == ''">false</HasSE2ProtoBridgeCore>
+
+    <Authors>John Jacques</Authors>
+    <Company>John Jacques</Company>
+    <Copyright>Copyright (c) 2026 John Jacques</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(Configuration)' == 'Release'">true</ContinuousIntegrationBuild>
+    <EnableSourceControlManagerQueries Condition="'$(Configuration)' == 'Release'">false</EnableSourceControlManagerQueries>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Release'">
+    <SourceRoot Include="$(DemoRepoRoot)" />
+  </ItemGroup>
+</Project>

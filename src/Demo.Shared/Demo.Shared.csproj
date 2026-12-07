@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Demo.Shared</RootNamespace>
+    <AssemblyName>Demo.Shared</AssemblyName>
+
+    <!--
+      Pure Core mode: compiles SE2-ProtoBridge-Core's engine-agnostic loopback server,
+      4-tier token store, reflection helpers, and VanillaDefinitionSnapshotStore directly
+      into Demo.Shared with ZERO Space Engineers 2 DLL dependencies and ZERO NuGet packages.
+      This allows the Console and WPF demos to run on any Windows PC even without SE2 installed!
+    -->
+    <SE2ProtoBridgeIncludeSe2Adapters>false</SE2ProtoBridgeIncludeSe2Adapters>
+    <SE2ProtoBridgeValidateSe2Install>false</SE2ProtoBridgeValidateSe2Install>
+  </PropertyGroup>
+
+  <Import Project="$(SE2ProtoBridgeCorePropsPath)" Condition="'$(HasSE2ProtoBridgeCore)' == 'true'" />
+  <Import Project="$(SE2ProtoBridgeCoreTargetsPath)" Condition="'$(HasSE2ProtoBridgeCore)' == 'true'" />
+
+</Project>

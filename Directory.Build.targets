@@ -1,0 +1,13 @@
+<Project>
+  <!--
+    Beginner-friendly check: if someone cloned SE2-ProtoBridge-Demo without initializing Git submodules
+    (or downloaded the repository as a ZIP from GitHub), Visual Studio still opens every project
+    cleanly and displays clear instructions in the Error List explaining how to obtain the Core kit.
+  -->
+  <Target Name="VerifySE2ProtoBridgeCoreSubmodulePresent"
+          BeforeTargets="BeforeBuild;ResolveProjectReferences;CoreCompile"
+          Condition="'$(HasSE2ProtoBridgeCore)' != 'true'">
+    <Error Code="SE2DEMO001"
+           Text="SE2-ProtoBridge-Core was not found at '$(SE2ProtoBridgeCoreSubmoduleDir)'. This demo obtains SE2-ProtoBridge-Core from GitHub (https://github.com/SuperDK7/SE2-ProtoBridge-Core). If you cloned with Git, run:  git submodule update --init --recursive   | If you downloaded a GitHub ZIP, download https://github.com/SuperDK7/SE2-ProtoBridge-Core/archive/refs/heads/main.zip and extract its contents into 'external\SE2-ProtoBridge-Core'. See README.md for step-by-step instructions." />
+  </Target>
+</Project>

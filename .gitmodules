@@ -1,0 +1,3 @@
+[submodule "external/SE2-ProtoBridge-Core"]
+	path = external/SE2-ProtoBridge-Core
+	url = https://github.com/SuperDK7/SE2-ProtoBridge-Core.git

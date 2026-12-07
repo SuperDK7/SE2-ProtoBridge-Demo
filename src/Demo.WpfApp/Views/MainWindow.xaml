@@ -1,0 +1,288 @@
+<Window x:Class="Demo.WpfApp.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SE2-ProtoBridge-Core — Desktop Companion Demo (MVVM)"
+        Width="1160"
+        Height="820"
+        MinWidth="960"
+        MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource PageBackgroundBrush}">
+
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="1.15*" />
+      <RowDefinition Height="1*" />
+    </Grid.RowDefinitions>
+
+    <!-- 1. Top Header Banner -->
+    <Border Grid.Row="0"
+            Background="{StaticResource HeaderBackgroundBrush}"
+            CornerRadius="6"
+            Padding="16,12"
+            Margin="0,0,0,12">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="SE2-ProtoBridge-Core — Beginner Desktop Companion Demo"
+                     Foreground="White"
+                     FontSize="18"
+                     FontWeight="Bold" />
+          <TextBlock Text="{Binding StatusBannerText}"
+                     Foreground="#93C5FD"
+                     FontSize="12.5"
+                     Margin="0,4,0,0"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+          <TextBlock Foreground="#CBD5E1" FontSize="12" HorizontalAlignment="Right">
+            <Run Text="Core Submodule: v" /><Run Text="{Binding CoreKitVersion, Mode=OneWay}" FontWeight="Bold" />
+          </TextBlock>
+          <TextBlock Text="{Binding AppDataFolderPath, Mode=OneWay}"
+                     Foreground="#94A3B8"
+                     FontSize="11"
+                     Margin="0,2,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- 2. Target Mode & Auth Controls Card -->
+    <Border Grid.Row="1"
+            Background="{StaticResource CardBackgroundBrush}"
+            BorderBrush="{StaticResource CardBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="14,10"
+            Margin="0,0,0,12">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <WrapPanel Grid.Row="0" VerticalAlignment="Center" Margin="0,0,0,8">
+          <TextBlock Text="Backend Mode:"
+                     FontWeight="Bold"
+                     Foreground="{StaticResource TextPrimaryBrush}"
+                     VerticalAlignment="Center"
+                     Margin="0,0,12,0" />
+          <RadioButton Content="Built-In Simulated SE2 Host (60 Hz Game Thread — No SE2 Required)"
+                       IsChecked="{Binding IsSimulatedMode}"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Margin="0,0,20,0" />
+          <RadioButton Content="Live Space Engineers 2 (Demo.Se2Plugin.dll)"
+                       IsChecked="{Binding IsLiveSe2Mode}"
+                       VerticalAlignment="Center"
+                       FontWeight="SemiBold"
+                       Margin="0,0,20,0" />
+          <TextBlock Text="Loopback Port:"
+                     VerticalAlignment="Center"
+                     Foreground="{StaticResource TextMutedBrush}"
+                     Margin="0,0,6,0" />
+          <TextBox Text="{Binding TargetPort, UpdateSourceTrigger=PropertyChanged}"
+                   Width="68"
+                   Padding="6,3"
+                   VerticalContentAlignment="Center" />
+        </WrapPanel>
+
+        <WrapPanel Grid.Row="1" VerticalAlignment="Center">
+          <Button Content="{Binding ToggleSimHostButtonText}"
+                  Command="{Binding ToggleSimulatedHostCommand}" />
+          <Button Content="Refresh Status &amp; Definitions"
+                  Command="{Binding RefreshDashboardCommand}"
+                  Background="{StaticResource PrimaryAccentBrush}"
+                  Foreground="White"
+                  BorderBrush="#1D4ED8" />
+          <Button Content="Read bridge.token"
+                  Command="{Binding RefreshTokenCommand}"
+                  ToolTip="Reads %LocalAppData%\SE2 ProtoBridge Demo\bridge.token" />
+          <Button Content="Write Steam Handoff (bridge-session.json)"
+                  Command="{Binding WriteLaunchHandoffCommand}"
+                  ToolTip="Demonstrates Tier-2 one-shot launch handoff authentication" />
+
+          <TextBlock VerticalAlignment="Center" Margin="8,0,0,0" Foreground="{StaticResource TextMutedBrush}">
+            <Run Text="Bearer Token: " FontWeight="SemiBold" />
+            <Run Text="{Binding TokenPreviewText, Mode=OneWay}" />
+          </TextBlock>
+        </WrapPanel>
+      </Grid>
+    </Border>
+
+    <!-- 3. Live Telemetry Summary Cards -->
+    <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,12">
+      <Border Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="SIMULATED HOST" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBlock Text="{Binding SimulatedHostStateText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="CONNECTED PLUGIN (/health)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBlock Text="{Binding ActivePluginText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,8,0">
+        <StackPanel>
+          <TextBlock Text="AUTH TIER &amp; ENDPOINT" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBlock Text="{Binding AuthTierText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+
+      <Border Background="{StaticResource CardBackgroundBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
+        <StackPanel>
+          <TextBlock Text="GAME THREAD (/api/v1/session)" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextMutedBrush}" />
+          <TextBlock Text="{Binding GameThreadText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+    </UniformGrid>
+
+    <!-- 4. Definitions & Vanilla Snapshot Store Editor -->
+    <Border Grid.Row="3"
+            Background="{StaticResource CardBackgroundBrush}"
+            BorderBrush="{StaticResource CardBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="14,10"
+            Margin="0,0,0,12">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+          <TextBlock Text="Definitions &amp; VanillaDefinitionSnapshotStore (Game-Thread Safe Mutation)"
+                     FontSize="14"
+                     FontWeight="Bold"
+                     Foreground="{StaticResource TextPrimaryBrush}" />
+          <TextBlock HorizontalAlignment="Right" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center">
+            <Run Text="Active Snapshots Stored: " />
+            <Run Text="{Binding ActiveSnapshotsText, Mode=OneWay}" FontWeight="Bold" Foreground="{StaticResource PrimaryAccentBrush}" />
+          </TextBlock>
+        </DockPanel>
+
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding Definitions}"
+                  SelectedItem="{Binding SelectedDefinition}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  CanUserAddRows="False"
+                  GridLinesVisibility="Horizontal"
+                  HorizontalGridLinesBrush="#E2E8F0"
+                  RowHeaderWidth="0"
+                  HeadersVisibility="Column"
+                  Margin="0,0,0,10">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Block / Weapon" Binding="{Binding DisplayName}" Width="175" />
+            <DataGridTextColumn Header="Property" Binding="{Binding PropertyName}" Width="195" />
+            <DataGridTextColumn Header="Current Value" Binding="{Binding CurrentValue}" Width="110" />
+            <DataGridTextColumn Header="Vanilla Baseline" Binding="{Binding VanillaValue}" Width="115" />
+            <DataGridTextColumn Header="Snapshot State" Binding="{Binding StateLabel}" Width="165" />
+            <DataGridTextColumn Header="Notes" Binding="{Binding Description}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <WrapPanel Grid.Row="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding SelectedDefinitionHeader}"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center"
+                     Margin="0,0,10,0" />
+          <TextBox Text="{Binding NewValueInputText, UpdateSourceTrigger=PropertyChanged}"
+                   Width="95"
+                   Padding="6,4"
+                   Margin="0,0,8,0"
+                   VerticalContentAlignment="Center" />
+          <Button Content="Mutate (SnapshotAndSet)"
+                  Command="{Binding ApplyMutationCommand}"
+                  Background="{StaticResource PrimaryAccentBrush}"
+                  Foreground="White"
+                  BorderBrush="#1D4ED8" />
+          <Button Content="Restore All to Vanilla (RestoreAll)"
+                  Command="{Binding RestoreAllCommand}" />
+          <Button Content="Simulate World Unload (Auto-Restore)"
+                  Command="{Binding SimulateWorldUnloadCommand}"
+                  Background="{StaticResource WarningButtonBrush}"
+                  BorderBrush="#F59E0B"
+                  ToolTip="Fires BeforeDefinitionSetPopped on the simulated game thread to prove automatic rollback!" />
+        </WrapPanel>
+      </Grid>
+    </Border>
+
+    <!-- 5. Security Guardrail Tester & Live HTTP/1.1 Wire Inspector -->
+    <Border Grid.Row="4"
+            Background="{StaticResource CardBackgroundBrush}"
+            BorderBrush="{StaticResource CardBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="14,10">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+          <TextBlock Text="Loopback HTTP/1.1 Wire Inspector &amp; Security Guardrails"
+                     FontSize="14"
+                     FontWeight="Bold"
+                     VerticalAlignment="Center"
+                     Foreground="{StaticResource TextPrimaryBrush}" />
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Test Missing Token (Expect 401)"
+                    Command="{Binding TestUnauthenticated401Command}"
+                    Background="#FCE7F3"
+                    BorderBrush="#F472B6" />
+            <Button Content="Test Browser Origin Header (Expect 403)"
+                    Command="{Binding TestBrowserOrigin403Command}"
+                    Background="#FCE7F3"
+                    BorderBrush="#F472B6" />
+            <Button Content="Clear Log"
+                    Command="{Binding ClearWireLogCommand}"
+                    Margin="0" />
+          </StackPanel>
+        </DockPanel>
+
+        <Grid Grid.Row="1">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="370" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <ListBox Grid.Column="0"
+                   ItemsSource="{Binding WireLogs}"
+                   SelectedItem="{Binding SelectedWireLog}"
+                   DisplayMemberPath="SummaryLine"
+                   FontFamily="Consolas"
+                   FontSize="11.5" />
+
+          <TextBox Grid.Column="2"
+                   Text="{Binding SelectedWireDetails, Mode=OneWay}"
+                   IsReadOnly="True"
+                   FontFamily="Consolas"
+                   FontSize="12"
+                   Background="#0F172A"
+                   Foreground="#E2E8F0"
+                   Padding="10"
+                   VerticalScrollBarVisibility="Auto"
+                   HorizontalScrollBarVisibility="Auto"
+                   TextWrapping="NoWrap" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Demo.ConsoleApp (Interactive Menu)": {
+      "commandName": "Project"
+    },
+    "Demo.ConsoleApp (Guided Walkthrough)": {
+      "commandName": "Project",
+      "commandLineArgs": "--walkthrough"
+    }
+  }
+}

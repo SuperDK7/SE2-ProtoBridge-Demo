@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <!-- Space Engineers 2 hosts the .NET 9 runtime, so live SE2 plugins MUST target net9.0 (C# 13). -->
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>13.0</LangVersion>
+    <RootNamespace>Demo.Se2Plugin</RootNamespace>
+    <AssemblyName>Demo.Se2Plugin</AssemblyName>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <!-- 1. Import SE2ProtoBridgeCore.props first so $(SE2InstallDir) and $(SE2Game2Dir) are resolved. -->
+  <Import Project="$(SE2ProtoBridgeCorePropsPath)" Condition="'$(HasSE2ProtoBridgeCore)' == 'true'" />
+
+  <!--
+    2. Detect whether Steam Space Engineers 2 is installed on this PC.
+       If SE2 is NOT installed, we gracefully disable Keen DLL references so "Build Solution" in Visual Studio
+       still succeeds out of the box and beginners can run Demo.WpfApp and Demo.ConsoleApp in Simulated Mode!
+  -->
+  <PropertyGroup Condition="'$(HasSE2ProtoBridgeCore)' == 'true'">
+    <HasLocalSe2Install Condition="Exists('$(SE2Game2Dir)\VRage.Core.dll')">true</HasLocalSe2Install>
+    <HasLocalSe2Install Condition="'$(HasLocalSe2Install)' == ''">false</HasLocalSe2Install>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(HasSE2ProtoBridgeCore)' == 'true' And '$(HasLocalSe2Install)' != 'true'">
+    <SE2ProtoBridgeIncludeSe2Adapters>false</SE2ProtoBridgeIncludeSe2Adapters>
+    <SE2ProtoBridgeValidateSe2Install>false</SE2ProtoBridgeValidateSe2Install>
+    <SE2ProtoBridgeIncludeBaseKeenRefs>false</SE2ProtoBridgeIncludeBaseKeenRefs>
+    <DefineConstants>$(DefineConstants);SE2_NOT_INSTALLED</DefineConstants>
+  </PropertyGroup>
+
+  <!-- 3. Import SE2ProtoBridgeCore.targets to compile the source-only Core (+ SE2 adapters when SE2 is present). -->
+  <Import Project="$(SE2ProtoBridgeCoreTargetsPath)" Condition="'$(HasSE2ProtoBridgeCore)' == 'true'" />
+
+  <!-- Inform the user gracefully (without failing the solution build) if SE2 is not installed at $(SE2Game2Dir). -->
+  <Target Name="NotifyWhenSe2NotInstalled"
+          AfterTargets="Build"
+          Condition="'$(HasSE2ProtoBridgeCore)' == 'true' And '$(HasLocalSe2Install)' != 'true'">
+    <Message Importance="High"
+             Text="[Demo.Se2Plugin] Space Engineers 2 was not found at '$(SE2Game2Dir)'. Demo.Se2Plugin built in placeholder mode so Demo.WpfApp and Demo.ConsoleApp can run in Simulated Mode. If SE2 is installed on another drive, build with -p:SE2InstallDir=&quot;D:\SteamLibrary\steamapps\common\SpaceEngineers2&quot;." />
+  </Target>
+
+  <!--
+    Pure MSBuild output-hygiene check (replaces PowerShell scripts so antivirus tools never complain):
+    Verifies that ONLY Demo.Se2Plugin.dll exists in the output directory (zero Keen DLLs, zero extra runtime DLLs).
+  -->
+  <Target Name="VerifySe2PluginOutputHygiene"
+          AfterTargets="Build"
+          Condition="'$(HasSE2ProtoBridgeCore)' == 'true' And '$(HasLocalSe2Install)' == 'true'">
+    <ItemGroup>
+      <_PluginOutputDlls Include="$(TargetDir)*.dll" Exclude="$(TargetDir)$(TargetFileName)" />
+    </ItemGroup>
+    <Error Code="SE2DEMO003"
+           Condition="'@(_PluginOutputDlls)' != ''"
+           Text="SE2 plugin output hygiene check failed! Expected only '$(TargetFileName)' in '$(TargetDir)', but found extra DLLs: @(_PluginOutputDlls->'%(Filename)%(Extension)', ', '). SE2 plugins must keep &lt;Private&gt;false&lt;/Private&gt; on all Keen references and ship a single self-contained DLL." />
+  </Target>
+
+</Project>
