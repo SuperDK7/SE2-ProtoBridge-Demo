@@ -9,6 +9,17 @@ Beginner-friendly, heavily commented **WPF Desktop Companion** and **Console** d
 
 ---
 
+## Download & Play (No Compiling Required)
+
+1. Download **`SE2-ProtoBridge-Demo-win-x64.zip`** from [**GitHub Releases**](https://github.com/SuperDK7/SE2-ProtoBridge-Demo/releases).
+2. *(Optional)* Verify file integrity against `SHA256SUMS.txt` inside the archive.
+3. Extract the `.zip` into any folder — it is self-contained (no `.NET` runtime install, `.pdb` symbols, or `.ps1`/`.bat` scripts):
+   - Double-click **`Demo.WpfApp.exe`** to launch the WPF Desktop Companion immediately in **Simulated SE2 Mode** (no game required).
+   - Or run **`Demo.ConsoleApp.exe`** (`Demo.ConsoleApp.exe --walkthrough` for the automated 7-step tour, or interactive menu Option `[10]` to register **`Demo.Se2Plugin.dll`** and co-launch Space Engineers 2).
+   - Because **`Demo.Se2Plugin.dll`** sits right next to both `.exe` files, switching to **Live Space Engineers 2** mode auto-discovers and registers it in `%LocalAppData%\SE2-ProtoBridge\plugins.json`.
+
+---
+
 ## What's Inside This Solution (`SE2ProtoBridgeDemo.sln`)
 
 | Project | Target | Purpose |
