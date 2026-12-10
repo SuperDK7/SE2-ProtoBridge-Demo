@@ -3,9 +3,11 @@ namespace Demo.WpfApp.ViewModels;
 using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Threading.Tasks;
 using Demo.Shared;
 using Demo.Shared.Client;
+using Demo.Shared.CoLaunch;
 using Demo.Shared.Models;
 using Demo.Shared.Simulation;
 using Demo.WpfApp.Mvvm;
@@ -27,6 +29,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private readonly ISimulatedSe2Host _simulatedHost;
     private readonly IBridgeCompanionClient _client;
+    private readonly IMultiPluginCoLaunchService _coLaunchService;
     private readonly Action<Action> _runOnUiThread;
 
     private bool _isSimulatedMode = true;
@@ -44,10 +47,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public MainViewModel(
         ISimulatedSe2Host simulatedHost,
         IBridgeCompanionClient client,
+        IMultiPluginCoLaunchService coLaunchService,
         Action<Action> runOnUiThread)
     {
         _simulatedHost = simulatedHost ?? throw new ArgumentNullException(nameof(simulatedHost));
         _client = client ?? throw new ArgumentNullException(nameof(client));
+        _coLaunchService = coLaunchService ?? throw new ArgumentNullException(nameof(coLaunchService));
         _runOnUiThread = runOnUiThread ?? throw new ArgumentNullException(nameof(runOnUiThread));
 
         _client.ExchangeLogged += OnClientExchangeLogged;
@@ -263,6 +268,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _client.BearerToken = null;
             RefreshTokenFromDisk();
 
+            TryRegisterDemoPluginForCoLaunch();
+
             StatusBannerText =
                 $"Switched to Live Space Engineers 2 mode (127.0.0.1:{TargetPort}). Launch SE2 with Demo.Se2Plugin.dll and click 'Refresh Status & Definitions'.";
             await RefreshAllAsync();
@@ -358,9 +365,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             ActivePluginText = "Unreachable";
             AuthTierText = "—";
             GameThreadText = "—";
-            StatusBannerText = IsSimulatedMode
-                ? "Bridge unreachable. Make sure the Simulated Host is running and the Bearer token is loaded."
-                : $"No response on 127.0.0.1:{TargetPort}. Ensure Space Engineers 2 is running with Demo.Se2Plugin.dll, then click 'Read bridge.token'.";
+            if (IsSimulatedMode)
+            {
+                StatusBannerText = "Bridge unreachable. Make sure the Simulated Host is running and the Bearer token is loaded.";
+            }
+            else if (_client.LastExchange?.StatusCode == 0 && _coLaunchService.IsSpaceEngineers2ProcessRunning())
+            {
+                StatusBannerText = _coLaunchService.GetAlreadyRunningRestartNotice();
+            }
+            else
+            {
+                StatusBannerText =
+                    $"No response on 127.0.0.1:{TargetPort}. Ensure Space Engineers 2 is running with Demo.Se2Plugin.dll, then click 'Read bridge.token'.";
+            }
+
             return;
         }
 
@@ -504,6 +522,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             SelectedWireLog = entry;
         });
+    }
+
+    private void TryRegisterDemoPluginForCoLaunch()
+    {
+        var discovery = _coLaunchService.DiscoverDemoPluginDll();
+        if (discovery.DllPath is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = _coLaunchService.RegisterDemoPlugin(discovery.DllPath, enabled: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            StatusBannerText = $"Could not register Demo.Se2Plugin.dll in co-launch registry: {ex.Message}";
+        }
     }
 
     private void NotifySimulatedHostPropertiesChanged()

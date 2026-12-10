@@ -20,6 +20,9 @@ public interface IBridgeCompanionClient : IDisposable
     /// <summary>Bearer token attached as <c>Authorization: Bearer &lt;token&gt;</c> on normal requests.</summary>
     string? BearerToken { get; set; }
 
+    /// <summary>Most recent HTTP exchange recorded by this client, if any.</summary>
+    HttpExchangeLogEntry? LastExchange { get; }
+
     /// <summary>
     /// Reads <c>%LocalAppData%\SE2 ProtoBridge Demo\bridge.token</c> if present and updates <see cref="BearerToken"/>.
     /// </summary>

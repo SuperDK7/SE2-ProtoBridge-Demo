@@ -36,9 +36,29 @@ public static class DemoBridgeSettings
     public const int DefaultPort = 58510;
 
     /// <summary>
+    /// Stable plugin identifier used inside the shared <c>%LocalAppData%\SE2-ProtoBridge\plugins.json</c> co-launch registry.
+    /// </summary>
+    public const string PluginId = "Demo.Se2Plugin";
+
+    /// <summary>
+    /// Human-readable companion name stored in <c>%LocalAppData%\SE2-ProtoBridge\plugins.json</c>.
+    /// </summary>
+    public const string AppName = "SE2 ProtoBridge Demo";
+
+    /// <summary>
+    /// Expected compiled SE2 plugin DLL file name.
+    /// </summary>
+    public const string PluginDllFileName = "Demo.Se2Plugin.dll";
+
+    /// <summary>
     /// Version string compiled in from the <c>SE2-ProtoBridge-Core</c> GitHub submodule.
     /// </summary>
     public static string CoreKitVersion => BridgeCoreInfo.Version;
+
+    /// <summary>
+    /// Resolves the shared multi-plugin co-launch manifest path (<c>%LocalAppData%\SE2-ProtoBridge\plugins.json</c>).
+    /// </summary>
+    public static string ResolvePluginRegistryFilePath() => BridgePluginRegistry.ResolveRegistryFilePath();
 
     /// <summary>
     /// Resolves the full <c>%LocalAppData%\SE2 ProtoBridge Demo</c> folder path on disk.

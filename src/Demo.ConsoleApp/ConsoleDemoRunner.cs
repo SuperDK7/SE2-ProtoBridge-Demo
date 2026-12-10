@@ -1,10 +1,12 @@
 namespace Demo.ConsoleApp;
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Demo.Shared;
 using Demo.Shared.Client;
+using Demo.Shared.CoLaunch;
 using Demo.Shared.Models;
 using Demo.Shared.Simulation;
 
@@ -17,12 +19,19 @@ internal sealed class ConsoleDemoRunner
 {
     private readonly ISimulatedSe2Host _simulatedHost;
     private readonly IBridgeCompanionClient _client;
+    private readonly IMultiPluginCoLaunchService _coLaunchService;
     private bool _useLiveSe2Mode;
+    private string? _customPluginDllPath;
+    private string? _customSe2ExePath;
 
-    public ConsoleDemoRunner(ISimulatedSe2Host simulatedHost, IBridgeCompanionClient client)
+    public ConsoleDemoRunner(
+        ISimulatedSe2Host simulatedHost,
+        IBridgeCompanionClient client,
+        IMultiPluginCoLaunchService coLaunchService)
     {
         _simulatedHost = simulatedHost ?? throw new ArgumentNullException(nameof(simulatedHost));
         _client = client ?? throw new ArgumentNullException(nameof(client));
+        _coLaunchService = coLaunchService ?? throw new ArgumentNullException(nameof(coLaunchService));
 
         // Subscribe to every HTTP request/response exchange so beginners can watch the wire traffic live!
         _client.ExchangeLogged += OnExchangeLogged;
@@ -133,6 +142,7 @@ internal sealed class ConsoleDemoRunner
             Console.WriteLine(" [7] POST /api/v1/definitions/restore (Roll Back All to Vanilla)");
             Console.WriteLine(" [8] Simulate SE2 World Unload (BeforeDefinitionSetPopped Auto-Restore)");
             Console.WriteLine(" [9] Run Security Guardrail Probes (Expect 401 & 403)");
+            Console.WriteLine(" [10] Multi-Plugin Co-Launch Registry & Launch SE2 (plugins.json)");
             Console.WriteLine(" [0] Exit");
             Console.Write("Select an option: ");
 
@@ -148,7 +158,7 @@ internal sealed class ConsoleDemoRunner
                     break;
 
                 case "2":
-                    ToggleMode();
+                    await ToggleModeAsync().ConfigureAwait(false);
                     break;
 
                 case "3":
@@ -200,6 +210,10 @@ internal sealed class ConsoleDemoRunner
                     _ = await _client.SendBrowserOriginProbeAsync().ConfigureAwait(false);
                     break;
 
+                case "10":
+                    await RunCoLaunchMenuAsync().ConfigureAwait(false);
+                    break;
+
                 case "0":
                 case "q":
                 case "Q":
@@ -207,7 +221,7 @@ internal sealed class ConsoleDemoRunner
                     return;
 
                 default:
-                    WriteColored(ConsoleColor.Yellow, "Please enter a number from 0 to 9.");
+                    WriteColored(ConsoleColor.Yellow, "Please enter a number from 0 to 10.");
                     break;
             }
         }
@@ -222,7 +236,7 @@ internal sealed class ConsoleDemoRunner
         }
     }
 
-    private void ToggleMode()
+    private async Task ToggleModeAsync()
     {
         if (!_useLiveSe2Mode)
         {
@@ -232,9 +246,24 @@ internal sealed class ConsoleDemoRunner
             _client.Port = DemoBridgeSettings.DefaultPort;
             _client.BearerToken = null;
             _ = _client.TryRefreshTokenFromDisk();
+
+            TryAutoRegisterDemoPluginOnLiveSwitch();
+
             WriteColored(
                 ConsoleColor.Green,
-                $"Switched to LIVE SPACE ENGINEERS 2 mode on 127.0.0.1:{_client.Port}. Make sure SE2 is running with Demo.Se2Plugin.dll!");
+                $"Switched to LIVE SPACE ENGINEERS 2 mode on 127.0.0.1:{_client.Port}.");
+
+            var health = await _client.GetHealthAsync().ConfigureAwait(false);
+            if (health is null &&
+                _client.LastExchange?.StatusCode == 0 &&
+                _coLaunchService.IsSpaceEngineers2ProcessRunning())
+            {
+                WriteColored(ConsoleColor.Yellow, _coLaunchService.GetAlreadyRunningRestartNotice());
+            }
+            else if (health is not null)
+            {
+                Console.WriteLine($"  Connected -> {health.Plugin} ({health.Mode}, v{health.KitVersion}), Auth={health.AuthSource}");
+            }
         }
         else
         {
@@ -243,6 +272,26 @@ internal sealed class ConsoleDemoRunner
             WriteColored(
                 ConsoleColor.Green,
                 $"Switched to SIMULATED SE2 HOST mode on 127.0.0.1:{_client.Port}.");
+        }
+    }
+
+    private void TryAutoRegisterDemoPluginOnLiveSwitch()
+    {
+        var discovery = _coLaunchService.DiscoverDemoPluginDll(_customPluginDllPath);
+        if (discovery.DllPath is null)
+        {
+            WriteColored(ConsoleColor.Yellow, $"  [Co-Launch] {discovery.Message}");
+            return;
+        }
+
+        try
+        {
+            var registered = _coLaunchService.RegisterDemoPlugin(discovery.DllPath, enabled: true);
+            Console.WriteLine($"  [Co-Launch] Registered '{registered.PluginId}' -> {registered.DllPath}");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            WriteColored(ConsoleColor.Yellow, $"  [Co-Launch] Could not register Demo.Se2Plugin.dll: {ex.Message}");
         }
     }
 
@@ -277,13 +326,23 @@ internal sealed class ConsoleDemoRunner
     private async Task InspectHealthAndSessionAsync()
     {
         var health = await _client.GetHealthAsync().ConfigureAwait(false);
-        var session = await _client.GetSessionAsync().ConfigureAwait(false);
-
         if (health is null)
         {
-            WriteColored(ConsoleColor.Red, "Could not reach bridge /health. Check that the host is running and your Bearer token is loaded.");
+            if (_useLiveSe2Mode &&
+                _client.LastExchange?.StatusCode == 0 &&
+                _coLaunchService.IsSpaceEngineers2ProcessRunning())
+            {
+                WriteColored(ConsoleColor.Yellow, _coLaunchService.GetAlreadyRunningRestartNotice());
+            }
+            else
+            {
+                WriteColored(ConsoleColor.Red, "Could not reach bridge /health. Check that the host is running and your Bearer token is loaded.");
+            }
+
             return;
         }
+
+        var session = await _client.GetSessionAsync().ConfigureAwait(false);
 
         Console.WriteLine($"  Plugin / Mode : {health.Plugin} ({health.Mode}) — Core Kit v{health.KitVersion}");
         Console.WriteLine($"  Auth Tier     : {health.AuthSource} on 127.0.0.1:{health.Port}");
@@ -361,6 +420,260 @@ internal sealed class ConsoleDemoRunner
                 ConsoleColor.Green,
                 $"Updated {updated.PropertyName}: Current={updated.CurrentValue}, Vanilla Snapshot={updated.VanillaValue} (Total snapshots: {result.ActiveSnapshotCount}).");
         }
+    }
+
+    private async Task RunCoLaunchMenuAsync()
+    {
+        while (true)
+        {
+            var discovery = _coLaunchService.DiscoverDemoPluginDll(_customPluginDllPath);
+            var exePath = _coLaunchService.DiscoverSe2Executable(_customSe2ExePath);
+            var plugins = _coLaunchService.GetRegisteredPlugins();
+
+            Console.WriteLine();
+            WriteColored(ConsoleColor.Cyan, "--- Multi-Plugin Co-Launch Registry (SE2-ProtoBridge-Core v2.1+) ---");
+            Console.WriteLine($"  Registry File     : {_coLaunchService.RegistryFilePath}");
+            Console.WriteLine($"  Demo.Se2Plugin    : {discovery.DllPath ?? discovery.Message}");
+            Console.WriteLine($"  SpaceEngineers2   : {exePath ?? "Not found (set custom path or SE2InstallDir)"}");
+            Console.WriteLine($"  SE2 Running Now   : {(_coLaunchService.IsSpaceEngineers2ProcessRunning() ? "Yes" : "No")}");
+            PrintRegisteredPluginsTable(plugins);
+
+            Console.WriteLine("  [A] Register / Update Demo.Se2Plugin.dll in plugins.json");
+            Console.WriteLine("  [B] Enable / Disable a Registered Plugin");
+            Console.WriteLine("  [C] Unregister a Plugin");
+            Console.WriteLine("  [D] Preview Resolved '-plugins:' Launch Argument");
+            Console.WriteLine("  [E] Launch SpaceEngineers2.exe (Co-Launch All Enabled Plugins + Handoff)");
+            Console.WriteLine("  [F] Set Custom Demo.Se2Plugin.dll / SpaceEngineers2.exe Path");
+            Console.WriteLine("  [0] Back to Main Menu");
+            Console.Write("Select co-launch option: ");
+
+            var choice = Console.ReadLine()?.Trim();
+            Console.WriteLine();
+
+            switch (choice?.ToUpperInvariant())
+            {
+                case "0":
+                    return;
+
+                case "A":
+                    RegisterDemoPluginInteractive(discovery);
+                    break;
+
+                case "B":
+                    ToggleRegisteredPluginInteractive(plugins);
+                    break;
+
+                case "C":
+                    UnregisterPluginInteractive(plugins);
+                    break;
+
+                case "D":
+                    PreviewLaunchPlanInteractive(discovery);
+                    break;
+
+                case "E":
+                    await LaunchSe2InteractiveAsync(discovery, exePath).ConfigureAwait(false);
+                    break;
+
+                case "F":
+                    ConfigureCustomPathsInteractive();
+                    break;
+
+                default:
+                    WriteColored(ConsoleColor.Yellow, "Please choose A-F or 0.");
+                    break;
+            }
+        }
+    }
+
+    private void RegisterDemoPluginInteractive(PluginDiscoveryResult discovery)
+    {
+        var pathToRegister = discovery.DllPath;
+        if (pathToRegister is null)
+        {
+            Console.Write("Enter full path to non-placeholder Demo.Se2Plugin.dll (or blank to cancel): ");
+            var entered = Console.ReadLine()?.Trim();
+            if (string.IsNullOrWhiteSpace(entered))
+            {
+                return;
+            }
+
+            pathToRegister = entered;
+        }
+
+        try
+        {
+            var registered = _coLaunchService.RegisterDemoPlugin(pathToRegister, enabled: true);
+            _customPluginDllPath = registered.DllPath;
+            WriteColored(ConsoleColor.Green, $"Registered '{registered.PluginId}' (port {registered.DefaultPort}) -> {registered.DllPath}");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            WriteColored(ConsoleColor.Red, $"Registration failed: {ex.Message}");
+        }
+    }
+
+    private void ToggleRegisteredPluginInteractive(IReadOnlyList<RegisteredPluginDto> plugins)
+    {
+        if (plugins.Count == 0)
+        {
+            WriteColored(ConsoleColor.Yellow, "No plugins are currently registered in plugins.json.");
+            return;
+        }
+
+        Console.Write($"Enter row # (1-{plugins.Count}) to toggle Enabled/Disabled: ");
+        if (!int.TryParse(Console.ReadLine()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var row) ||
+            row < 1 || row > plugins.Count)
+        {
+            WriteColored(ConsoleColor.Yellow, "Invalid row selection.");
+            return;
+        }
+
+        var selected = plugins[row - 1];
+        var nextEnabled = !selected.Enabled;
+        if (_coLaunchService.SetPluginEnabled(selected.PluginId, nextEnabled))
+        {
+            WriteColored(ConsoleColor.Green, $"'{selected.PluginId}' is now {(nextEnabled ? "Enabled" : "Disabled")}.");
+        }
+        else
+        {
+            WriteColored(ConsoleColor.Yellow, $"Could not find '{selected.PluginId}' in plugins.json.");
+        }
+    }
+
+    private void UnregisterPluginInteractive(IReadOnlyList<RegisteredPluginDto> plugins)
+    {
+        if (plugins.Count == 0)
+        {
+            WriteColored(ConsoleColor.Yellow, "No plugins are currently registered in plugins.json.");
+            return;
+        }
+
+        Console.Write($"Enter row # (1-{plugins.Count}) to unregister: ");
+        if (!int.TryParse(Console.ReadLine()?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var row) ||
+            row < 1 || row > plugins.Count)
+        {
+            WriteColored(ConsoleColor.Yellow, "Invalid row selection.");
+            return;
+        }
+
+        var selected = plugins[row - 1];
+        if (_coLaunchService.UnregisterPlugin(selected.PluginId))
+        {
+            WriteColored(ConsoleColor.Green, $"Removed '{selected.PluginId}' from plugins.json.");
+        }
+        else
+        {
+            WriteColored(ConsoleColor.Yellow, $"Could not find '{selected.PluginId}' in plugins.json.");
+        }
+    }
+
+    private void PreviewLaunchPlanInteractive(PluginDiscoveryResult discovery)
+    {
+        if (discovery.DllPath is null)
+        {
+            WriteColored(ConsoleColor.Yellow, discovery.Message);
+            return;
+        }
+
+        var plan = _coLaunchService.BuildLaunchPlan(discovery.DllPath);
+        Console.WriteLine($"  Resolved CLI Switch : {plan.PluginsArgument}");
+        Console.WriteLine($"  Plugin Count        : {plan.ResolvedPluginDllPaths.Count}");
+        for (var i = 0; i < plan.ResolvedPluginDllPaths.Count; i++)
+        {
+            Console.WriteLine($"    [{i + 1}] {plan.ResolvedPluginDllPaths[i]}");
+        }
+    }
+
+    private async Task LaunchSe2InteractiveAsync(PluginDiscoveryResult discovery, string? discoveredExePath)
+    {
+        if (_coLaunchService.IsSpaceEngineers2ProcessRunning())
+        {
+            WriteColored(ConsoleColor.Yellow, "SpaceEngineers2.exe is already running. Close SE2 first before co-launching.");
+            return;
+        }
+
+        var dllPath = discovery.DllPath;
+        if (dllPath is null)
+        {
+            WriteColored(ConsoleColor.Yellow, discovery.Message);
+            return;
+        }
+
+        var exePath = discoveredExePath;
+        if (exePath is null)
+        {
+            Console.Write("Enter full path to SpaceEngineers2.exe (or blank to cancel): ");
+            var entered = Console.ReadLine()?.Trim();
+            if (string.IsNullOrWhiteSpace(entered))
+            {
+                return;
+            }
+
+            exePath = entered;
+        }
+
+        // Stop the simulated host before launching live SE2 so port 58510 is free.
+        _simulatedHost.Stop();
+        _useLiveSe2Mode = true;
+        _client.Port = DemoBridgeSettings.DefaultPort;
+
+        var result = _coLaunchService.LaunchSpaceEngineers2(dllPath, exePath);
+        if (!result.Started)
+        {
+            WriteColored(ConsoleColor.Red, $"Failed to launch Space Engineers 2: {result.ErrorMessage}");
+            return;
+        }
+
+        _customPluginDllPath = dllPath;
+        _customSe2ExePath = result.Se2ExecutablePath;
+        _client.BearerToken = result.BearerToken;
+
+        WriteColored(ConsoleColor.Green, $"Launched Space Engineers 2 with {result.IncludedPluginDllPaths.Count} plugin(s)!");
+        Console.WriteLine($"  Arguments : {result.Arguments}");
+        Console.WriteLine("  Auth      : Primary plugin uses Env -> bridge-session.json handoff; co-launched peers use Tier-4 bridge.token.");
+
+        await Task.Delay(250).ConfigureAwait(false);
+    }
+
+    private void ConfigureCustomPathsInteractive()
+    {
+        Console.Write($"Custom Demo.Se2Plugin.dll path (current: {_customPluginDllPath ?? "auto"}, blank to keep): ");
+        var dllInput = Console.ReadLine()?.Trim();
+        if (!string.IsNullOrWhiteSpace(dllInput))
+        {
+            _customPluginDllPath = dllInput;
+        }
+
+        Console.Write($"Custom SpaceEngineers2.exe path (current: {_customSe2ExePath ?? "auto"}, blank to keep): ");
+        var exeInput = Console.ReadLine()?.Trim();
+        if (!string.IsNullOrWhiteSpace(exeInput))
+        {
+            _customSe2ExePath = exeInput;
+        }
+    }
+
+    private static void PrintRegisteredPluginsTable(IReadOnlyList<RegisteredPluginDto> plugins)
+    {
+        Console.WriteLine();
+        if (plugins.Count == 0)
+        {
+            Console.WriteLine("  (No plugins registered in plugins.json yet.)");
+            Console.WriteLine();
+            return;
+        }
+
+        Console.WriteLine($"  {"#",-3} {"PluginId",-24} {"Port",-6} {"Enabled",-8} {"Exists",-7} {"AppName"}");
+        Console.WriteLine($"  {new string('-', 76)}");
+        for (var i = 0; i < plugins.Count; i++)
+        {
+            var p = plugins[i];
+            var portText = p.DefaultPort?.ToString(CultureInfo.InvariantCulture) ?? "—";
+            Console.WriteLine($"  {i + 1,-3} {p.PluginId,-24} {portText,-6} {p.Enabled,-8} {p.DllExists,-7} {p.AppName}");
+            Console.WriteLine($"      {p.DllPath}");
+        }
+
+        Console.WriteLine();
     }
 
     private static void OnExchangeLogged(object? sender, HttpExchangeLogEntry entry)

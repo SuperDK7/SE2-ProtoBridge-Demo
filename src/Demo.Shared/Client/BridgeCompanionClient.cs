@@ -3,6 +3,7 @@ namespace Demo.Shared.Client;
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -37,6 +38,8 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
 
     private readonly HttpClient _httpClient;
     private int _port = DemoBridgeSettings.DefaultPort;
+    private string? _bearerToken;
+    private bool _hasExplicitTokenOverride;
 
     public BridgeCompanionClient()
     {
@@ -44,6 +47,7 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
         var handler = new SocketsHttpHandler
         {
             PooledConnectionLifetime = TimeSpan.FromSeconds(15),
+            AllowAutoRedirect = false,
             UseCookies = false,
             UseProxy = false
         };
@@ -73,7 +77,18 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
     }
 
     /// <inheritdoc />
-    public string? BearerToken { get; set; }
+    public string? BearerToken
+    {
+        get => _bearerToken;
+        set
+        {
+            _bearerToken = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            _hasExplicitTokenOverride = _bearerToken is not null;
+        }
+    }
+
+    /// <inheritdoc />
+    public HttpExchangeLogEntry? LastExchange { get; private set; }
 
     /// <inheritdoc />
     public string? TryRefreshTokenFromDisk()
@@ -81,7 +96,8 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
         var discovered = DemoBridgeSettings.TryDiscoverSessionToken();
         if (!string.IsNullOrWhiteSpace(discovered))
         {
-            BearerToken = discovered;
+            _bearerToken = discovered.Trim();
+            _hasExplicitTokenOverride = false;
         }
 
         return discovered;
@@ -178,21 +194,64 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
         CancellationToken ct)
     {
         // Auto-discover bridge.token on the first normal authenticated request if BearerToken wasn't set yet.
-        if (includeBearerToken && string.IsNullOrWhiteSpace(BearerToken))
+        if (includeBearerToken && string.IsNullOrWhiteSpace(_bearerToken))
         {
             _ = TryRefreshTokenFromDisk();
         }
 
+        var tokenUsed = includeBearerToken ? _bearerToken : null;
+        var entry = await SendOnceAsync(
+            method,
+            relativePath,
+            jsonBody,
+            tokenUsed,
+            extraOriginHeader,
+            ct).ConfigureAwait(false);
+
+        // Per SE2-ProtoBridge-Core SECURITY.md §6 rule 5:
+        // On 401 with no explicit user-entered/handoff override, re-read bridge.token once and retry once
+        // in case the SE2 plugin restarted or co-launched with a fresh Tier-4 session token.
+        if (includeBearerToken &&
+            entry.StatusCode == (int)HttpStatusCode.Unauthorized &&
+            !_hasExplicitTokenOverride)
+        {
+            var refreshed = DemoBridgeSettings.TryDiscoverSessionToken();
+            if (!string.IsNullOrWhiteSpace(refreshed) &&
+                !string.Equals(refreshed.Trim(), tokenUsed, StringComparison.Ordinal))
+            {
+                _bearerToken = refreshed.Trim();
+                entry = await SendOnceAsync(
+                    method,
+                    relativePath,
+                    jsonBody,
+                    _bearerToken,
+                    extraOriginHeader,
+                    ct).ConfigureAwait(false);
+            }
+        }
+
+        return entry;
+    }
+
+    private async Task<HttpExchangeLogEntry> SendOnceAsync(
+        HttpMethod method,
+        string relativePath,
+        string? jsonBody,
+        string? bearerToken,
+        string? extraOriginHeader,
+        CancellationToken ct)
+    {
         var url = $"http://127.0.0.1:{Port}{relativePath}";
         using var request = new HttpRequestMessage(method, url);
 
         var headerSummary = new StringBuilder();
         headerSummary.Append(CultureInfo.InvariantCulture, $"Host: 127.0.0.1:{Port}");
 
-        if (includeBearerToken && !string.IsNullOrWhiteSpace(BearerToken))
+        if (!string.IsNullOrWhiteSpace(bearerToken))
         {
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", BearerToken.Trim());
-            var preview = BearerToken.Length > 10 ? $"{BearerToken[..10]}..." : "***";
+            var trimmed = bearerToken.Trim();
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", trimmed);
+            var preview = trimmed.Length > 10 ? $"{trimmed[..10]}..." : "***";
             headerSummary.Append(CultureInfo.InvariantCulture, $" | Authorization: Bearer {preview}");
         }
         else
@@ -245,6 +304,7 @@ public sealed class BridgeCompanionClient : IBridgeCompanionClient
                 PrettyResponseBody: $"{{\n  \"connectionError\": \"{EscapeJsonString(ex.Message)}\"\n}}");
         }
 
+        LastExchange = logEntry;
         ExchangeLogged?.Invoke(this, logEntry);
         return logEntry;
     }

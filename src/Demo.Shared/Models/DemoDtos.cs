@@ -110,3 +110,45 @@ public sealed record HttpExchangeLogEntry(
         return url;
     }
 }
+
+/// <summary>
+/// Public snapshot of an entry in <c>%LocalAppData%\SE2-ProtoBridge\plugins.json</c>
+/// returned by <see cref="CoLaunch.IMultiPluginCoLaunchService"/>.
+/// </summary>
+public sealed record RegisteredPluginDto(
+    string PluginId,
+    string AppName,
+    string DllPath,
+    int? DefaultPort,
+    bool Enabled,
+    DateTimeOffset UpdatedUtc,
+    bool DllExists);
+
+/// <summary>
+/// Result of probing local build outputs for a valid, non-placeholder <c>Demo.Se2Plugin.dll</c>.
+/// </summary>
+public sealed record PluginDiscoveryResult(
+    string? DllPath,
+    bool FoundPlaceholderOnly,
+    string? PlaceholderDllPath,
+    string Message);
+
+/// <summary>
+/// Preview of the resolved multi-plugin <c>-plugins:</c> launch argument for Space Engineers 2.
+/// </summary>
+public sealed record CoLaunchPlanDto(
+    string PrimaryPluginDllPath,
+    IReadOnlyList<string> ResolvedPluginDllPaths,
+    string PluginsArgument);
+
+/// <summary>
+/// Result of attempting to launch <c>SpaceEngineers2.exe</c> with all enabled registered plugins
+/// and a one-shot <c>bridge-session.json</c> + environment-variable Bearer token.
+/// </summary>
+public sealed record CoLaunchResultDto(
+    bool Started,
+    string? BearerToken,
+    string? Se2ExecutablePath,
+    string? Arguments,
+    IReadOnlyList<string> IncludedPluginDllPaths,
+    string? ErrorMessage);
